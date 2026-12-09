@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,14 +33,36 @@ class Run:
     downloaded: int = 0
     downloaded_total: int = 0
 
-    def render(self, prefix: str = "") -> str:
+    def render(self, prefix: str = "", labels: dict[str, str] | None = None) -> str:
+        selector = render_labels(labels or {})
         lines = []
         for key, (kind, help_text) in METRICS.items():
             name = f"{prefix}bitkasten_fetch_{key}"
             value = getattr(self, key)
             # Whole seconds; "%g" would round a Unix time to 6 digits.
-            lines += [f"# HELP {name} {help_text}", f"# TYPE {name} {kind}", f"{name} {int(value)}"]
+            lines += [f"# HELP {name} {help_text}", f"# TYPE {name} {kind}", f"{name}{selector} {int(value)}"]
         return "\n".join(lines) + "\n"
 
-    def write(self, path: Path, prefix: str = "") -> None:
-        write_atomic(path, self.render(prefix).encode(), 0o644)
+    def write(self, path: Path, prefix: str = "", labels: dict[str, str] | None = None) -> None:
+        write_atomic(path, self.render(prefix, labels).encode(), 0o644)
+
+
+LABEL_NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]*")
+
+
+def parse_label(text: str) -> tuple[str, str]:
+    """KEY=VALUE from the command line, KEY a valid Prometheus label name."""
+    key, sep, value = text.partition("=")
+    if not sep or not LABEL_NAME.fullmatch(key) or key.startswith("__"):
+        raise ValueError(f"not a label KEY=VALUE: {text!r}")
+    return key, value
+
+
+def _escape(value: str) -> str:
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def render_labels(labels: dict[str, str]) -> str:
+    if not labels:
+        return ""
+    return "{" + ",".join(f'{k}="{_escape(v)}"' for k, v in sorted(labels.items())) + "}"

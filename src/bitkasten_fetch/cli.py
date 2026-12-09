@@ -23,7 +23,7 @@ from pathlib import Path
 from . import __version__
 from .api import DEFAULT_BASE_URL, Archive, Document
 from .auth import DEFAULT_CLIENT_ID, DEFAULT_ISSUER, DEFAULT_REDIRECT_URI, AuthError, Keycloak, Tokens, jwt_claims
-from .metrics import Run
+from .metrics import Run, parse_label
 from .store import Store, write_atomic
 from .web import Client
 
@@ -204,7 +204,7 @@ def cmd_fetch(args) -> int:
     finally:
         run.last_run_timestamp_seconds = time.time()
         if args.metrics_file:
-            run.write(args.metrics_file, args.metrics_prefix)
+            run.write(args.metrics_file, args.metrics_prefix, dict(args.metrics_label))
     return code
 
 
@@ -231,6 +231,13 @@ def cmd_status(args) -> int:
 # --- main --------------------------------------------------------------------
 
 
+def _label(text: str) -> tuple[str, str]:
+    try:
+        return parse_label(text)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
+
+
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="bitkasten-fetch", description=__doc__.splitlines()[0])
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -255,6 +262,14 @@ def parser() -> argparse.ArgumentParser:
     fetch.add_argument("--target-dir", type=Path, required=True, help="where new files go")
     fetch.add_argument("--metrics-file", type=Path, help="write Prometheus textfile metrics here")
     fetch.add_argument("--metrics-prefix", default="", help="prefix for the metric names, e.g. 'lab_'")
+    fetch.add_argument(
+        "--metrics-label",
+        action="append",
+        default=[],
+        type=_label,
+        metavar="KEY=VALUE",
+        help="label on every metric, e.g. account=alice (repeatable)",
+    )
     fetch.add_argument("--file-mode", type=lambda s: int(s, 8), default=0o640, help="mode of new files (default: 0640)")
     fetch.add_argument("--delay", type=float, default=0.2, help="seconds between two downloads (default: 0.2)")
     mode = fetch.add_mutually_exclusive_group()

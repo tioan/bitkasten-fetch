@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import stat
 import sys
@@ -185,6 +187,16 @@ class FetchTest(MockTest):
         self.assertEqual(self.metric("last_run_ok"), 0)
         self.assertEqual(self.metric("auth_ok"), 1)
         self.assertEqual(self.metric("last_success_timestamp_seconds"), last)
+
+
+    def test_metrics_label(self):
+        self.seed_login()
+        self.assertEqual(self.fetch("--metrics-label", "account=alice"), 0)
+        self.assertIn('t_bitkasten_fetch_auth_ok{account="alice"} 1', self.metrics.read_text().splitlines())
+
+    def test_bad_metrics_label(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.fetch("--metrics-label", "__name__=x")
 
 
 class HelpersTest(unittest.TestCase):

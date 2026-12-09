@@ -36,7 +36,7 @@ $ bitkasten-fetch status
 | `fetch --target-dir` | Where new files go |
 | `fetch --dry-run` | List new files only |
 | `fetch --mark-fetched` | Record all current files as fetched without downloading (start with an empty folder) |
-| `fetch --metrics-file`, `--metrics-prefix` | Prometheus textfile metrics |
+| `fetch --metrics-file`, `--metrics-prefix`, `--metrics-label k=v` | Prometheus textfile metrics |
 | `fetch --file-mode` | Mode of new files (default `0640`) |
 
 Exit codes: `0` done, `1` error, `2` a new login is needed.
@@ -47,31 +47,51 @@ Install with `pip install .`, `uv tool install .` or Nix (`nix run github:tioan/
 
 ```nix
 {
-  inputs.bitkasten-fetch.url = "github:tioan/bitkasten-fetch/v0.1.0";
+  inputs.bitkasten-fetch.url = "github:tioan/bitkasten-fetch/v0.2.0";
   inputs.bitkasten-fetch.inputs.nixpkgs.follows = "nixpkgs";
   # in a host's modules: bitkasten-fetch.nixosModules.default
 }
 ```
 
+One instance per bitkasten account:
+
 ```nix
 {
   services.bitkastenFetch = {
-    enable = true;
-    targetDir = "/var/lib/paperless/consume";
-    supplementaryGroups = [ "paperless" ];
+    instances.alice = {
+      targetDir = "/var/lib/paperless/consume/alice";
+      supplementaryGroups = [ "paperless" ];
+    };
+    instances.bob = {
+      targetDir = "/var/lib/paperless/consume/bob";
+      supplementaryGroups = [ "paperless" ];
+    };
     # optional: node_exporter's textfile collector
     metrics.directory = "/var/lib/prometheus-node-exporter-text-files";
   };
 }
 ```
 
-Then log in once as root – this runs `bitkasten-fetch login` as the service user against its state directory `/var/lib/bitkasten-fetch`:
+Then log in once per instance as root – this runs `bitkasten-fetch login` as the service user against the instance's state directory `/var/lib/bitkasten-fetch/<name>`:
 
 ```console
-# bitkasten-fetch-admin login
+# bitkasten-fetch-admin alice login
+# bitkasten-fetch-admin bob status
 ```
 
-The service runs daily (`timerConfig`) in a tight sandbox: its own system user, no capabilities, a read-only system except its state directory, `targetDir` and the metrics directory. `targetDir` must exist and be writable through one of `supplementaryGroups`; in a setgid directory new files take its group.
+Each instance has its own units `bitkasten-fetch-<name>.service` and `.timer`, runs daily (`timerConfig`) in a tight sandbox: a system user (`bitkasten-fetch`, shared unless `user` says otherwise), no capabilities, a read-only system except its state directory, `targetDir` and the metrics directory. `targetDir` must exist and be writable through one of `supplementaryGroups`; in a setgid directory new files take its group.
+
+### Upgrading from 0.1
+
+0.1 had a single service (`services.bitkastenFetch.enable`, state in `/var/lib/bitkasten-fetch`); evaluating such a configuration with 0.2 fails with a pointer here. Move the settings to `instances.<name>`, then, after the switch, move the old state into the instance's directory so the token and the list of fetched files carry over:
+
+```console
+# systemctl stop bitkasten-fetch-<name>.timer
+# mv /var/lib/bitkasten-fetch/{refresh-token,state.json,lock} /var/lib/bitkasten-fetch/<name>/
+# systemctl start bitkasten-fetch-<name>.timer
+```
+
+The metrics file is now `bitkasten-fetch-<name>.prom` and every metric carries `account="<name>"`; remove the old `bitkasten-fetch.prom`.
 
 ### Metrics
 
@@ -89,7 +109,7 @@ Example alert rules:
 
 ```yaml
 - alert: BitkastenLoginNeeded
-  expr: bitkasten_fetch_auth_ok == 0
+  expr: bitkasten_fetch_auth_ok == 0          # per account
 - alert: BitkastenFetchStale
   expr: time() - bitkasten_fetch_last_success_timestamp_seconds > 3 * 86400
 ```
@@ -107,9 +127,10 @@ $ nix flake check                                        # package, unit tests, 
 
 Inoffizielles Werkzeug, das neue Dokumente aus einem bitkasten-Archiv in einen Ordner kopiert, z. B. Gehaltsabrechnungen in den Eingangsordner von paperless-ngx. Nicht mit der bitkasten GmbH verbunden; es nutzt dieselben Aufrufe wie der Web-Client und kann jederzeit brechen. Laut Nutzungsbedingungen gilt das Herunterladen als Zugang des Dokuments.
 
-- Einmal `bitkasten-fetch login` (auf NixOS als root: `bitkasten-fetch-admin login`): Benutzername, Passwort und ggf. TOTP-Code. Gespeichert wird nur das Offline-Token, nie Passwort oder zweiter Faktor.
+- Einmal `bitkasten-fetch login` (auf NixOS als root, je Konto: `bitkasten-fetch-admin <name> login`): Benutzername, Passwort und ggf. TOTP-Code. Gespeichert wird nur das Offline-Token, nie Passwort oder zweiter Faktor.
 - Täglich `bitkasten-fetch fetch`: erneuert das Token, lädt alle noch nicht geholten Dateien aus allen Archivordnern.
 - Endet die Sitzung (Exit-Code 2, Metrik `bitkasten_fetch_auth_ok` = 0), neu einloggen.
+- Das NixOS-Modul kennt mehrere Konten (`services.bitkastenFetch.instances.<name>`), jedes mit eigenem Token, eigenem Zielordner und dem Label `account="<name>"` an den Metriken. Umstieg von 0.1: siehe „Upgrading from 0.1“.
 
 ## License
 

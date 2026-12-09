@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bitkasten-fetch"
+dynamic = ["version"]
+description = "Unofficial client that copies new documents from a bitkasten archive into a folder"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+bitkasten-fetch = "bitkasten_fetch.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/tioan/bitkasten-fetch"
+
+[tool.setuptools.dynamic]
+version = { attr = "bitkasten_fetch.__version__" }
+
+[tool.ruff]
+line-length = 120

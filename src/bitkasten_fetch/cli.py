@@ -37,7 +37,11 @@ def default_state_dir() -> Path:
     env = os.environ.get("BITKASTEN_FETCH_STATE_DIR")
     if env:
         return Path(env)
-    base = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    # The XDG Base Directory spec treats an unset, empty or relative value
+    # as unset.
+    base = os.environ.get("XDG_STATE_HOME", "")
+    if not os.path.isabs(base):
+        base = os.path.join(os.path.expanduser("~"), ".local", "state")
     return Path(base) / "bitkasten-fetch"
 
 

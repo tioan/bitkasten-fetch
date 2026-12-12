@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -209,6 +210,26 @@ class HelpersTest(unittest.TestCase):
     def test_status_without_state(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(cli.main(["--state-dir", os.path.join(d, "s"), "status"]), cli.EXIT_AUTH)
+
+
+
+class DefaultStateDir(unittest.TestCase):
+    def state_dir(self, **env):
+        env = {"HOME": "/home/alice", **env}
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
+            return cli.default_state_dir()
+
+    def test_absolute_xdg_state_home(self):
+        self.assertEqual(self.state_dir(XDG_STATE_HOME="/srv/state"), Path("/srv/state/bitkasten-fetch"))
+
+    def test_unset_empty_or_relative_xdg_state_home(self):
+        expected = Path("/home/alice/.local/state/bitkasten-fetch")
+        self.assertEqual(self.state_dir(), expected)
+        for value in ("", "state", "./state", "~/state"):
+            self.assertEqual(self.state_dir(XDG_STATE_HOME=value), expected)
+
+    def test_own_variable_wins(self):
+        self.assertEqual(self.state_dir(BITKASTEN_FETCH_STATE_DIR="/var/lib/bf"), Path("/var/lib/bf"))
 
 
 if __name__ == "__main__":

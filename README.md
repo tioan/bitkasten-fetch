@@ -47,7 +47,7 @@ Install with `pip install .`, `uv tool install .` or Nix (`nix run github:tioan/
 
 ```nix
 {
-  inputs.bitkasten-fetch.url = "github:tioan/bitkasten-fetch/v0.2.0";
+  inputs.bitkasten-fetch.url = "github:tioan/bitkasten-fetch/v0.2.1";
   inputs.bitkasten-fetch.inputs.nixpkgs.follows = "nixpkgs";
   # in a host's modules: bitkasten-fetch.nixosModules.default
 }
